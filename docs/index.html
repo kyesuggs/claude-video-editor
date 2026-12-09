@@ -1,0 +1,26 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kye's video editor setup</title>
+<style>body{font:17px/1.55 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:20px;color:#1d1d1f;background:#faf9f6}h1{font-size:26px;margin-bottom:4px}h2{font-size:19px;margin-top:26px}.card{background:#fff;border:1px solid #e4e1da;border-radius:14px;padding:16px;margin:12px 0}ol{padding-left:22px}li{margin:6px 0}.btn{display:inline-block;background:#d97757;color:#fff;border:0;padding:12px 18px;border-radius:10px;font:600 16px system-ui;text-decoration:none;cursor:pointer;margin:6px 6px 0 0}.btn.alt{background:#1d1d1f}pre{white-space:pre-wrap;font:14px/1.5 ui-monospace,monospace;background:#f3f1ec;border-radius:10px;padding:12px;max-height:260px;overflow:auto}.mute{color:#6b6862;font-size:15px}</style></head><body>
+<h1>My video editor setup</h1>
+<p class="mute">Your Claude edits your videos the way I edit mine. Free.</p>
+<div class="card"><h2 style="margin-top:0">How to use it (2 minutes)</h2>
+<ol><li><b>On a computer with Claude Code</b> (best: it edits for you): tap <b>Copy the prompt</b>, open Claude Code in an empty folder, paste, hit enter.</li>
+<li>Answer its quick questions. It installs free tools after asking you first.</li>
+<li>Give it your first raw clip. It cuts, frames your face, adds captions and cards, and hands you the finished video.</li></ol>
+<p class="mute">Only have the Claude app on your phone? Tap <b>Open in Claude app</b> instead: it plans your videos, scripts and captions.</p>
+<button class="btn" id="cp">Copy the prompt</button><a class="btn alt" href="https://tinyurl.com/2cg2yrhg" target="_blank" rel="noopener">Open in Claude app</a>
+<p class="mute" id="ok" style="display:none">Copied. Paste it into Claude Code.</p></div>
+<h2>The prompt</h2>
+<p class="mute">The kit it downloads (rules + editing tools, free, open source): <a href="https://github.com/kyesuggs/claude-video-editor">github.com/kyesuggs/claude-video-editor</a></p>
+<pre id="p">Be my video editor. I film myself talking; you turn my raw clips into finished vertical videos, on my own computer, with free tools. I&#x27;m not technical: use plain words and short messages.
+
+1. Get the Editor kit from https://github.com/kyesuggs/claude-video-editor into a new folder called editor-kit inside the folder we&#x27;re in (git clone it; if that address is a folder on this computer, copy it). Work inside editor-kit from then on.
+2. Read CLAUDE.md there and follow it in this chat and every later one. It holds the editing rules: keep my face framed, cut bad takes and dead air, hook in the first 3 seconds, captions, sound, and the checks every video must pass.
+3. Follow SETUP.md. Before anything installs, show me what it is and wait for my yes. Nothing system-wide.
+4. Follow INTERVIEW.md: about 8 questions, one at a time, numbered choices with one marked (Recommended).
+5. Ask for my first raw clip, edit it by the steps in CLAUDE.md, run the checks, and look at the contact sheet before you tell me anything about it.
+6. Give me the finished file, what passed, and what you could not judge. You cannot watch or listen, so never say you did.
+7. Never post, schedule, delete or spend without my yes.
+
+If something fails, tell me right away with the error.</pre>
+<script>document.getElementById('cp').onclick=async()=>{const t=document.getElementById('p').innerText;try{await navigator.clipboard.writeText(t)}catch(e){const r=document.createRange();r.selectNodeContents(document.getElementById('p'));const s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy')}document.getElementById('ok').style.display='block'};</script>
+</body></html>
