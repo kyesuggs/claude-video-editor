@@ -1,5 +1,7 @@
 # Editor kit
 
+**You need Claude Code for this** (https://claude.com/claude-code, needs a paid Claude plan or an API account). It runs on Mac, Windows and Linux.
+
 Film yourself talking. Claude Code cuts the bad takes and the dead air, keeps your face framed and punched in, adds captions, a hook title, cards that pop in beside you as you say a number or a list, and an end "Comment" card, evens out the colour between takes, levels the sound, checks the result and learns from every video. It all runs on your own computer with free tools. Free.
 
 ## Use it

@@ -1,0 +1,74 @@
+# Runs the whole setup and one test edit on GitHub's free Mac machines.
+# Manual: Actions tab > "Mac test" > Run workflow. Also runs when the editor or setup changes.
+#   preinstalled: the runner's own Python/Homebrew (like a Mac that already has dev tools)
+#   fresh:        PATH cut down to what a new Mac has (no Homebrew, no uv, Apple's Python 3.9 only), so setup.sh
+#                 must stop with its "install uv" message; then uv is installed the way SETUP.md says and setup reruns
+name: Mac test
+on:
+  workflow_dispatch:
+  push:
+    paths: ['setup.sh', 'requirements.txt', 'editor/**', '.github/workflows/mac-test.yml']
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, route: preinstalled}     # Apple Silicon
+          - {os: macos-15-intel, route: preinstalled}   # Intel
+          - {os: macos-latest, route: fresh}            # Apple Silicon, new-Mac PATH
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }} (${{ matrix.route }})
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fresh-Mac PATH
+        if: matrix.route == 'fresh'
+        run: echo "PATH=/usr/bin:/bin:/usr/sbin:/sbin" >> "$GITHUB_ENV"
+      - name: What this Mac has
+        run: |
+          uname -m; sw_vers
+          which -a python3 uv ffmpeg || true
+          python3 --version || true
+      - name: Setup must stop and ask for uv (fresh route only)
+        if: matrix.route == 'fresh'
+        run: |
+          set +e
+          bash setup.sh > /tmp/setup1.log 2>&1; rc=$?
+          cat /tmp/setup1.log
+          [ $rc -ne 0 ] && grep -q "no uv found" /tmp/setup1.log || { echo "FAIL: expected setup to stop with the install-uv message"; exit 1; }
+          curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 UV_INSTALL_DIR="$HOME/fresh-uv" sh
+          echo "PATH=$HOME/fresh-uv:/usr/bin:/bin:/usr/sbin:/sbin" >> "$GITHUB_ENV"
+          "$HOME/fresh-uv/uv" --version
+      - name: Setup (same command Claude runs)
+        run: bash setup.sh
+      - name: Doctor
+        run: .venv/bin/python editor/edit.py doctor
+      - name: Make a test clip (Mac voice + test picture; no real person)
+        run: |
+          .venv/bin/python editor/edit.py new mactest
+          say -o /tmp/voice.aiff "Here is my setup. Number one, it cuts the bad takes. Number two, it keeps your face framed. Comment editor and I will send it to you."
+          FF=$(.venv/bin/python -c "import sys; sys.path.insert(0,'editor'); import common; print(common.FFMPEG)")
+          echo "ffmpeg used: $FF"
+          "$FF" -y -f lavfi -i testsrc2=size=1080x1920:rate=30 -i /tmp/voice.aiff -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac projects/mactest/raw/take1.mp4
+      - name: Plan (speech model, face pass, cut plan)
+        run: .venv/bin/python editor/edit.py plan mactest --keep-all
+      - name: Render + checks
+        run: |
+          set +e
+          .venv/bin/python editor/edit.py render mactest 2>&1 | tee /tmp/render.log; rc=${PIPESTATUS[0]}
+          echo "render+checks exit code: $rc (0 pass; 1 a check failed, expected: the test clip has no face; 2 could not judge)"
+          grep -q "Traceback" /tmp/render.log && { echo "FAIL: the editor crashed"; exit 1; }
+          [ "$rc" -le 1 ] || { echo "FAIL: exit $rc"; exit 1; }
+          ls -la projects/mactest/out
+          f=$(ls projects/mactest/out/*.mp4 2>/dev/null | head -1)
+          [ -n "$f" ] && [ -s "$f" ] || { echo "FAIL: no video rendered"; exit 1; }
+          echo "OK: rendered $f"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mactest-${{ matrix.os }}-${{ matrix.route }}
+          path: projects/mactest/out
+          if-no-files-found: ignore
