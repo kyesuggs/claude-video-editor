@@ -43,7 +43,7 @@ def face_check(path, info, det=None, skip=()):
     w = 540; h = int(round(info['h'] * w / info['w'] / 2)) * 2
     rows = []
     for i, im in enumerate(read_frames(path, f'fps=1,scale={w}:{h}', w, h)):
-        if any(a - 0.2 <= i <= b + 0.2 for a, b in skip):
+        if any(a - 0.6 <= i <= b + 0.6 for a, b in skip):     # an fps=1 sample can sit up to 0.5 s from its second
             continue
         f = det.detect(im)
         if not f:
