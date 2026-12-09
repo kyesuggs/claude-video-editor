@@ -110,25 +110,31 @@ def resolve(fx, words, dur):
 
 # ---------------- placing a side card ----------------
 def place(face, wide=False):
-    """Card box beside the face, on the side with more room (the right side loses the app buttons). None = no room."""
+    """Card box beside the face, on the side with more room (the right side loses the app buttons). None = no room.
+    First try: beside the cheeks, clear of the hair. If the head fills too much width: lower, beside the chin, over the shoulder."""
     cw = 320
     if face is None:
         x0 = SAFE_X0 + 10; y0 = SAFE_Y0 + 140
         return [x0, y0, x0 + cw, y0 + int(cw * 1.2)]
     fx0, fy0, fx1, fy1 = face
-    left = fx0 - SAFE_X0 - 18
-    right = SAFE_X1 + 60 - fx1 - 18          # the card may reach a little under the buttons' edge, like the big apps' own cards
-    room, side = (left, 'L') if left >= right else (right, 'R')
-    if wide:
-        room = max(room, 420)
-    w = int(min(cw if not wide else 460, room))
-    if w < 200:
-        return None
-    h = int(w * (0.78 if wide else 1.2))
-    y0 = int(max(SAFE_Y0 + 20, fy0 - 0.15 * (fy1 - fy0)))
-    y0 = min(y0, SAFE_Y1 - h - 140)
-    x0 = SAFE_X0 + 4 if side == 'L' else int(fx1 + 18)
-    return [x0, y0, x0 + w, y0 + h]
+    fh = fy1 - fy0
+    hair = 0.16 * (fx1 - fx0)                # the face finder's box stops at the cheeks: keep cards off the hair too
+    for pad, top in ((hair, fy0 + 0.05 * fh), (0.04 * (fx1 - fx0), fy1 - 0.05 * fh)):
+        a, b = fx0 - pad, fx1 + pad
+        left = a - SAFE_X0 - 18
+        right = SAFE_X1 + 60 - b - 18        # the card may reach a little under the buttons' edge, like the big apps' own cards
+        room, side = (left, 'L') if left >= right else (right, 'R')
+        if wide:
+            room = max(room, 420)
+        w = int(min(cw if not wide else 460, room))
+        if w < 190:
+            continue
+        h = int(w * (0.78 if wide else 1.2))
+        y0 = int(max(SAFE_Y0 + 20, top))
+        y0 = min(y0, SAFE_Y1 - h - 140)
+        x0 = SAFE_X0 + 4 if side == 'L' else int(b + 18)
+        return [x0, y0, x0 + w, y0 + h]
+    return None
 
 
 # ---------------- drawing ----------------
