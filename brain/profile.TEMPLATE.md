@@ -8,7 +8,8 @@
 - How they talk; words they never say:
 - Names and product words captions must spell right (heard -> right):
 - What they offer; ending line:
+- Comment keyword (only if they will really send something; else none):
 - 30-day win (one number):
-- Captions: clean / pop / off
+- Captions: soft / clean / pop / off
 - Music: none / path to a track they may use (and where it came from)
 - Date written:

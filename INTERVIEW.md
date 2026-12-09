@@ -8,9 +8,9 @@ One question per message. Give 3-4 numbered choices, mark one "(Recommended)", a
 4. Where will you post? Instagram Reels, TikTok, YouTube Shorts, Facebook.
 5. How often, what time of day, and what city are you in (for the time zone)?
 6. How do you talk? Any words you never say, any names or product words the captions must spell right?
-7. Do you sell or offer anything? What should the last line of a video ask people to do?
+7. Do you sell or offer anything? What should the last line of a video ask people to do? If people comment one word, will you really send them something (a guide, a link)? Which word? (Only then does a video end on a "Comment WORD" card.)
 8. What would make the next 30 days a win? One number.
-9. Captions: small clean white (Recommended), or big bold with a highlighted word, or none?
+9. Captions: small white lowercase words with no punctuation (Recommended), or sentence case with punctuation, or big bold with a highlighted word, or none?
 10. Music under your voice: none (Recommended for a first video), or a quiet track you have the right to use?
 
 Then write `brain/profile.md` from `brain/profile.TEMPLATE.md` with their answers in their own words, read it back in 5 lines, and ask "Right? 1. Yes 2. Change something".

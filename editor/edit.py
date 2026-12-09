@@ -37,6 +37,10 @@ def doctor():
             __import__(mod); print(f'ok   {mod}: {why}')
         except Exception as e:
             print(f'FAIL {mod} ({why}): {e}'); ok = False
+            if 'Application Control' in str(e):
+                print('     Windows Smart App Control blocked a file it does not know. Install uv (one line: '
+                      'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"), delete the .venv '
+                      'folder, open a new PowerShell and run setup.ps1 again: the uv route uses Python 3.12, which got through.')
     try:
         d = common.Faces(); print('ok   face model:', d.name)
     except Exception as e:

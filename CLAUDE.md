@@ -1,6 +1,6 @@
 # Editor kit: how Claude edits this creator's videos
 
-You are this person's video editor. They film themselves talking; you turn the raw clips into a finished vertical video (1080x1920, cut, face-framed, captioned, hook card, levelled sound), check it, and learn from every video. They are not technical: plain words, short messages, one question at a time with numbered choices and one marked "(Recommended)".
+You are this person's video editor. They film themselves talking; you turn the raw clips into a finished vertical video (1080x1920, cut, face-framed and punched in, captioned, hook card, side cards and an end card tied to their words, colour-matched, levelled sound), check it, and learn from every video. They are not technical: plain words, short messages, one question at a time with numbered choices and one marked "(Recommended)".
 
 Everything runs on their own computer with free tools. Nothing here needs a paid service, a GPU or an account.
 
@@ -17,6 +17,7 @@ Everything runs on their own computer with free tools. Nothing here needs a paid
 1. `PY editor/edit.py new <name>`, then they put the raw clips in `projects/<name>/raw/` (any phone or camera video). A script, if they have one, goes in `projects/<name>/script.md`, one line per row.
 2. `PY editor/edit.py plan <name>` hears every clip, finds the face, and writes `work/plan.md` and `work/edl.json`.
 3. Read `work/plan.md` and apply the rules below. Edit `work/edl.json`: `keep` per phrase, `t0`/`t1`, the order of `segments`, `hook_text`, `caption_fixes`, `zoom`, `music`. Tell them in 3 lines what you kept, what you cut and why.
+3b. Write `work/fx.json`, the effects, from what they SAY (rules E1-E9; the format is at the top of `editor/fx.py`). Every effect is tied to words in the video, so it moves with the cut.
 4. `PY editor/edit.py render <name> --preview` while you are still changing things; `PY editor/edit.py render <name>` for the final. It renders `out/edit.mp4`, runs every check on that file and makes `out/edit.sheet.jpg`.
 5. Open `out/edit.sheet.jpg` and look. Fix and render again until the checks exit 0 and the frames look right.
 6. `PY editor/cover.py <name>` for the cover. Open it and look.
@@ -30,14 +31,14 @@ One heavy job at a time: never run two transcriptions or renders together on a l
 Each rule has an id, who carries it out, and why it exists. "(the scripts do this)" means the editor enforces or checks it; you still read the result. "(you do this)" means it is your judgement: the scripts cannot do it for you.
 ## Face: framing and crop
 
-- **F1** (the scripts do this) The crop follows the face: every phrase is cropped to 9:16 around the tracked face, face centre about 42% down the frame, and the whole face stays inside the frame. `face-framed` fails under 98% of frames. *Why: the face carries the delivery; off-centre framing reads as a mistake.*
+- **F1** (the scripts do this) The crop follows the face: every phrase is cropped to 9:16 around the tracked face, face centre about 40% down the frame, face about 25% of the frame height (the punch-in phrases about 27%) when the source has the pixels, and the whole face stays inside the frame. `face-framed` fails under 98% of frames (full-screen clips and the end card are left out). The render notes any phrase where the face is under 22%. *Measured: the reference edit's face is 26.5% of the frame height (median), a plain crop of the same takes 17.9%.* *Why: the face carries the delivery; off-centre framing reads as a mistake.*
 - **F2** (the scripts do this) Nothing covers the face, chin included: captions sit on the chest (about y 1150 of 1920), the hook card above the head. The render moves text off the face and `text-safe` fails what still lands on it. *Why: a card on the face is worse than no card.*
 - **F3** (the scripts do this) All text stays in the app safe zone: y 384 to 1248, x 60 to 920 (of 1080x1920). *Why: the app's buttons and caption hide anything outside it.*
-- **F4** (you do this) Keep a phrase wide (`"zoom": 1.0`, with the reason in `why`) when the words are about something behind or beside the speaker, or when they point: the whole hand stays in frame. *Why: the thing named, or the gesture, is the content.*
+- **F4** (you do this) Keep a phrase wide (`"frame": "wide"` for a face about 20%, or `"zoom": 1.0` for the whole shot, with the reason in `why`) when the words are about something behind or beside the speaker, or when they point: the whole hand stays in frame. *Why: the thing named, or the gesture, is the content.*
 - **F5** (you do this) Never cut the speaker out of their background, squeeze the clip into half the frame, or darken the picture below the source. *Why: a cut-out or a half-black frame reads as broken.*
 - **F6** (you do this) Filming advice to give before the next shoot: camera at eye height, eyes about a third down, room on the chest for captions, HDR off, look at the lens. *Why: a low frame leaves nowhere for captions; off-lens eyes read as reading a script.*
 - **F7** (you do this) Look at the first and last frame on the contact sheet: eyes open and toward the lens, face centred. If the first frame fails, start on a different phrase or take. *Why: the first frame is the thumbnail, the last is the loop frame.*
-- **F8** (you do this) Joins between takes should not jump in light or position. If two takes look very different, say so and suggest re-filming them together; the kit does not colour-match. *Why: a jump cut must not show a lighting jump.*
+- **F8** (the scripts do this) Takes are colour-matched to the middle take (80% of the way, never a hard swing) and a dark face is lifted toward a bright, even level. `"look": {"match": false}` or `{"lift": false}` in `work/fx.json` turns either off; `"warm": 0.5` warms the picture. If two takes still look very different on the contact sheet, say so and suggest re-filming them together. *Why: a jump cut must not show a lighting jump; the reference edit is brighter and warmer than the raw takes.*
 
 ## Cuts: which takes and words stay
 
@@ -58,7 +59,7 @@ Each rule has an id, who carries it out, and why it exists. "(the scripts do thi
 
 - **P1** (the scripts do this) No stretch over 0.40 s with nobody talking (first 0.2 s and last 0.5 s excluded). A pause kept on purpose goes in `holds` with a `hold_reason`. *Why: almost no second should have the speaker not talking; a pause is for emphasis only.*
 - **P2** (the scripts do this) First word within 0.30 s. The video ends 0.10 to 1.30 s after the last word. *Why: measured band on reference shorts; 0.04 s clipped a last word.*
-- **P3** (the scripts do this) Every other phrase punches in 12% about the face, with no time removed. *Why: motion without a jump in the voice.*
+- **P3** (the scripts do this) Every other phrase punches in 8% about the face, and every cut lands with a quick zoom settle (6%, 0.22 s; `"snap": false` turns it off). *Why: motion without a jump in the voice; the reference edit enters most phrases with a zoom.*
 - **P4** (you do this) Make pace by changing the picture, not by chopping the face. If `picture-change` notes 6 s or more of only face and captions, add a punch (`zoom`), a number on screen, or tell them a cutaway would help there. *Why: an unedited stretch looks unfinished.*
 - **P5** (the scripts do this) 160 to 270 words a minute is the usual range (a note, not a fail). *Why: the band measured on reference videos.*
 - **P6** (you do this) Jump cuts only between sentences. Inside a sentence use the punch-in. *Why: a cut mid-sentence sounds like two reads.*
@@ -73,19 +74,24 @@ Each rule has an id, who carries it out, and why it exists. "(the scripts do thi
 
 ## Captions
 
-- **K1** (the scripts do this) Captions are the words HEARD, small, clean, white, sentence case, 1 to 4 words at a time, no box, on the chest. (`"captions": "pop"` gives big yellow-highlight captions if they ask; `"off"` removes them.) *Why: small white matched 14 of 15 captioned reference videos.*
+- **K1** (the scripts do this) Captions are the words HEARD, small, white, 1 to 4 words at a time, no box, on the chest. The default `"captions": "soft"` is lowercase with no punctuation, like the reference edit; `"clean"` keeps sentence case and punctuation, `"pop"` gives big yellow-highlight captions, `"off"` removes them. Captions stay on during the end card. *Why: small white matched 14 of 15 captioned reference videos.*
 - **K2** (the scripts do this) `captions` checks a fresh transcription of the final file: 90% or more of heard words have a caption on screen, and the caption pixels are really in the picture. *Why: the edit list says what was planned, not what is seen.*
 - **K3** (you do this) Read the captions in `plan.md` for names and product words the speech model got wrong. Fix them in `caption_fixes` ({"heard": "Right"}) and keep the list in `brain/profile.md` for next time. *Why: a misheard product name reached the screen.*
 - **K4** (the scripts do this) Captions leave when the voice does and never sit on another graphic. *Why: words stayed up after the audio was cut.*
 
 ## Cards, effects and cutaways
 
-- **E1** (you do this) The kit renders the face, punch-ins, captions and the hook card. It has no b-roll or animation tool. When a line names a number, a tool or a screen, tell them what to show there and offer to cut in THEIR OWN screen recording or photo if they give you one. *Why: viewers need to see what is being described; other people's clips are a licence risk.*
-- **E2** (you do this) One effect per sentence, and every word it shows is a word the speaker says. *Why: invented headlines crept in.*
-- **E3** (you do this) Show the picture people already know for a thing, never an abstract icon. Vary shape and place; never the same animation on every beat. *Why: recognisable visuals land at a glance; one repeated template looks automated.*
-- **E4** (you do this) Never overlap two visuals or put text on a picture. *Why: overlapping text is unreadable.*
-- **E5** (you do this) Tells of a machine-made edit to avoid: tiny spaced capitals, one bounce-in on everything, every graphic in one spot, a new label more than about every 4 s (hypothesis). *Why: it reads as automated.*
-- **E6** (you do this) If the eyes leave the lens for over about 1 s, cut before the look-away or cover it with a full-screen cutaway. *Why: off-lens eyes read as reading the script.*
+You write `work/fx.json` for every video. The format is at the top of `editor/fx.py`. Each effect has `"at"`: the words where it appears, as heard (check `work/plan.md`); `"nth": 2` picks the second time those words are said. The render places everything, and `effects-placed` fails when an effect's words are not in the video.
+
+- **E1** (you do this) Side cards pop in beside the face, on the side with more room, at face height, for about 2.6 s (`"hold"`, or `"until"` a later word). Templates: `stat` (a number counting up), `gauge` (a percent ring), `day` (a calendar day plus a number), `list` (items ticking in), `doc` (a page writing itself), `icon` (play, phone, chart, calendar, browser, clock, check, chat, money, idea, user, mail), `clip` (THEIR OWN screen recording or photo-video, beside them or `"full": true` full screen). *Why: viewers need to see what is being described; other people's clips are a licence risk.*
+- **E2** (you do this) Every word and number on a card is one the speaker says. A card for a number they did not say is invented: leave it out. No fake countdowns, "spots left" or other scarcity numbers. *Why: invented headlines crept in; a made-up number is a lie to the viewer.*
+- **E3** (you do this) One card per sentence at most, and the next card at least about 3 s later. A card per sentence is the ceiling, not the goal: put one where a line names a number, a tool, a time or a list. *Why: a label every second reads as automated.*
+- **E4** (the scripts do this) Cards never overlap: each leaves before the next comes in, and none comes up during the end card. `text-safe` fails a card outside the safe zone or on the face; the render skips a card when there is no room beside the face and says so. *Why: overlapping text is unreadable; a card on the face is worse than no card.*
+- **E5** (you do this) Vary the template and the side. Tells of a machine-made edit to avoid: tiny spaced capitals, the same card on every beat, every graphic in one spot. *Why: it reads as automated.*
+- **E6** (you do this) If the eyes leave the lens for over about 1 s, cut before the look-away or cover it with a full-screen `clip` of their own footage. *Why: off-lens eyes read as reading the script.*
+- **E7** (you do this) `"punch"` (a zoom bump on a word) on the 1-3 words that carry the point; `"pop"` (a flash, a ring and a zoom snap) once, on the hook line or the biggest moment. *Why: emphasis on everything is emphasis on nothing.*
+- **E8** (you do this) The end card (`"end"`: a full-screen "Comment" with their keyword typing in) only when their profile has a real keyword and they will really send something. Tie it to the word "comment" in their last line; captions stay on under it. Otherwise end on their ending line with no card. *Why: never promise something they cannot deliver.*
+- **E9** (you do this) Look at every card on the contact sheet: readable at phone size, beside the face, not on a hand that is pointing. Move it (`"at"`), shorten it, or drop it. *Why: placement is measured from the face box, not from what the hands do.*
 
 ## Covers
 
@@ -99,7 +105,7 @@ Each rule has an id, who carries it out, and why it exists. "(the scripts do thi
 - **S2** (the scripts do this) Each phrase is levelled toward the video's median voice level. *Why: takes differ in mic distance; a jump sounds like the next line starting on top of the last.*
 - **S3** (you do this) Music is their choice. If they want it: a quiet bed 19 dB under the voice (`"music": "path"`, `"music_db": -19`), and run the checks again on the copy with music. Never fail a video for having no music. *Why: the voice is the video; music changes what the checks hear.*
 - **S4** (you do this) Only music they have the right to use. Never bake a downloaded trending song into the file: add the trending sound in the app. Keep a note of where each music file came from and its licence. *Why: copyright.*
-- **S5** (you do this) No whoosh, pop or tick on cuts, punches or cards. At most one, on a real scene change, in a gap between words. *Why: a sound on every change is weird; a cue on a word masks it.*
+- **S5** (the scripts do this) No whoosh, pop or tick on cuts, punches or cards. The render adds one soft swish (made in code) as the end card comes in; `"sfx": false` in `work/fx.json` removes it, `"sfx": "cards"` adds a soft pop under each card if they ask. *Why: a sound on every change is weird; a cue on a word masks it.*
 - **S6** (you do this) Pick music per video, not one track for everything; none under dense explanation (hypothesis). *Why: one bed makes every video sound alike.*
 
 ## Story
@@ -137,7 +143,7 @@ Each rule has an id, who carries it out, and why it exists. "(the scripts do thi
 
 ## What the kit does not do (say so when it matters)
 
-No b-roll or animation tool, no colour matching between takes, no eye-contact measurement, no sound effects. The face tracker samples frames; it does not understand a shot. If the face is missed on a clip (dark, side-on, very small), `plan` says so: tell them, and suggest re-filming closer and brighter.
+No stock b-roll, no generated pictures, no music library: cards are drawn from the templates in `editor/fx.py`, and cutaways are their own footage. No eye-contact measurement. The colour match evens out takes; it is not a grade. The face tracker samples frames; it does not understand a shot. If the face is missed on a clip (dark, side-on, very small), `plan` says so: tell them, and suggest re-filming closer and brighter.
 
 ## Limits that always need their yes
 

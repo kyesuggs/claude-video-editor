@@ -37,11 +37,14 @@ def res(name, ok, info, hard=True):
     return dict(check=name, ok=None if ok is None else bool(ok), info=info, hard=hard)
 
 
-def face_check(path, info, det=None):
+def face_check(path, info, det=None, skip=()):
+    """skip: [t0, t1] spans that are meant to have no face (a full-screen clip or the end card)."""
     det = det or Faces()
     w = 540; h = int(round(info['h'] * w / info['w'] / 2)) * 2
     rows = []
     for i, im in enumerate(read_frames(path, f'fps=1,scale={w}:{h}', w, h)):
+        if any(a - 0.2 <= i <= b + 0.2 for a, b in skip):
+            continue
         f = det.detect(im)
         if not f:
             rows.append((i, None, False)); continue
@@ -53,7 +56,7 @@ def face_check(path, info, det=None):
     good = sum(1 for r in rows if r[2])
     bad = [f'{r[0]} s ({"no face found" if r[1] is None else "face runs off the frame"})' for r in rows if not r[2]]
     return res('face-framed', good / n >= FACE_OK, f'{good}/{n} sampled frames ({100 * good / n:.0f}%) have the whole face in frame '
-               f'[{det.name}, 1 frame a second]' + (': ' + ', '.join(bad[:8]) if bad else '')), rows
+               f'[{det.name}, 1 frame a second' + (', full-screen spans left out' if skip else '') + ']' + (': ' + ', '.join(bad[:8]) if bad else '')), rows
 
 
 def dead_air(path, holds):
@@ -158,7 +161,16 @@ def safe_check(layout):
                 bad.append(f'card "{c["text"][:24]}" runs under the app buttons on the right (x {x1} > {SAFE_X1})')
             if c.get('on_face'):
                 bad.append(f'{kind} "{c["text"][:24]}" at {c["t0"]} s sits on the face')
-    return res('text-safe', not bad, 'all text inside y 384-1248, clear of the buttons, off the face' if not bad else '; '.join(bad[:5]))
+    for c in (layout.get('fx') or {}).get('cards') or []:
+        if c.get('full'):
+            continue
+        x0, y0, x1, y1 = c['box']
+        name = f'{c.get("type", "card")} card at "{c.get("at")}" ({c["t0"]} s)'
+        if y0 < SAFE_Y0 or y1 > SAFE_Y1 or x0 < SAFE_X0 - 60 or x1 > SAFE_X1 + 60:
+            bad.append(f'{name} is outside the safe zone (box {c["box"]})')
+        if c.get('on_face'):
+            bad.append(f'{name} sits on the face')
+    return res('text-safe', not bad, 'all text and side cards inside y 384-1248, clear of the buttons, off the face' if not bad else '; '.join(bad[:5]))
 
 
 def loudness(path):
@@ -181,7 +193,7 @@ def check_file(path, layout=None, listen=True, sheet_to=None):
     okf = (info['w'], info['h']) == ((540, 960) if prev else (W, H)) and abs(info['fps'] - FPS) < 0.5 and info['audio']
     R.append(res('format', okf, f'{info["w"]}x{info["h"]}, {info["fps"]:g} fps, {info["dur"]:.2f} s, sound {"yes" if info["audio"] else "NO"}'
                  + (' (preview size)' if prev else '')))
-    fr, rows = face_check(path, info)
+    fr, rows = face_check(path, info, skip=(layout or {}).get('fullscreen') or ())
     R.append(fr)
     stem = (layout or {}).get('voice_stem')
     if (layout or {}).get('sound', {}).get('music') and stem and os.path.exists(stem):
@@ -199,6 +211,10 @@ def check_file(path, layout=None, listen=True, sheet_to=None):
         R.append(captions_check(path, layout, info, listen))
         R.append(card_check(path, layout, info))
         R.append(safe_check(layout))
+        nb = (layout.get('fx') or {}).get('not_placed') or []
+        if (layout.get('fx') or {}).get('cards') or nb or (layout.get('fx') or {}).get('end'):
+            R.append(res('effects-placed', not nb, 'every effect in work/fx.json landed on its words' if not nb else
+                         'not placed: ' + '; '.join(nb[:4]) + ' (use words the video says, as heard in work/*.words.json)'))
     R.append(loudness(path))
     # advisory
     if info['dur'] > 60:
@@ -210,7 +226,9 @@ def check_file(path, layout=None, listen=True, sheet_to=None):
         lv = [s.get('voice_db') for s in layout['segments'] if s.get('voice_db') is not None]
         jump = max((abs(a - b) for a, b in zip(lv, lv[1:])), default=0)
         R.append(res('voice-level', jump <= 6.0, f'biggest raw level jump between phrases {jump:.1f} dB (levelled in the render up to 6 dB)', hard=False))
-        ev = sorted([s['out_t0'] for s in layout['segments']] + [layout['duration']])
+        fxl = layout.get('fx') or {}
+        ev = sorted([s['out_t0'] for s in layout['segments']] + [layout['duration']] + [c['t0'] for c in fxl.get('cards') or []]
+                    + [p['t'] for p in (fxl.get('punch') or []) + (fxl.get('pop') or [])] + ([fxl['end']['t0']] if fxl.get('end') else []))
         still = max((b - a for a, b in zip(ev, ev[1:])), default=0)
         R.append(res('picture-change', still < 6.0, f'longest stretch with no cut or graphic: {still:.1f} s (aim under 6 s: add a punch-in, '
                      'a number on screen or a cutaway)', hard=False))

@@ -157,7 +157,7 @@ def build(proj, keep_all=False):
     old = load_json(os.path.join(proj, 'work', 'edl.json'), {}) or {}
     edl = dict(version=1, fps=FPS, pad_in=PAD_IN, pad_out=PAD_OUT, head=HEAD, tail=TAIL,
                hook_text=old.get('hook_text', ''), hook_seconds=old.get('hook_seconds', 2.8),
-               captions=old.get('captions', 'clean'), music=old.get('music'), music_db=old.get('music_db', -19),
+               captions=old.get('captions', 'soft'), music=old.get('music'), music_db=old.get('music_db', -19),
                holds=old.get('holds', []), caption_fixes=old.get('caption_fixes', {}), segments=segs)
     return edl
 
