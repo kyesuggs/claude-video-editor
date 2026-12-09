@@ -1,6 +1,6 @@
 # Editor kit
 
-Film yourself talking. Claude Code cuts the bad takes and the dead air, keeps your face framed and punched in, adds captions, a hook title, cards that pop in beside you as you say a number or a list, and an end "Comment" card, evens out the colour between takes, levels the sound, checks the result and learns from every video. It all runs on your own computer with free tools. FREE FOR NOW.
+Film yourself talking. Claude Code cuts the bad takes and the dead air, keeps your face framed and punched in, adds captions, a hook title, cards that pop in beside you as you say a number or a list, and an end "Comment" card, evens out the colour between takes, levels the sound, checks the result and learns from every video. It all runs on your own computer with free tools. Free.
 
 ## Use it
 1. Install Claude Code (https://claude.com/claude-code) and open it in this folder.
