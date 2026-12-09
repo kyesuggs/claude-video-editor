@@ -15,4 +15,4 @@ One question per message. Give 3-4 numbered choices, mark one "(Recommended)", a
 
 Then write `brain/profile.md` from `brain/profile.TEMPLATE.md` with their answers in their own words, read it back in 5 lines, and ask "Right? 1. Yes 2. Change something".
 
-Then ask for the first raw clip: "Put your raw video in the folder I'm about to make and say done." Run `PY editor/edit.py new first`, give them the full path of `projects/first/raw/`, and when they say done, edit it by the steps in `CLAUDE.md`.
+Then ask for the first raw clip: "Put your raw video in the folder I'm about to make and say done." Run `PY editor/edit.py new first`, give them the full path of `projects/first/raw/` (and say: "Optional: screen recordings or clips of your own go in `projects/first/broll/`; I'll put each on the line it matches."), and when they say done, edit it by the steps in `CLAUDE.md`.

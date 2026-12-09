@@ -25,7 +25,7 @@ These checks measure. They do not watch or listen: look at the contact sheet you
 import json, os, sys
 import numpy as np
 from common import (project_dir, load_json, save_json, probe, read_frames, read_audio, voiced_mask, silent_spans, Faces,
-                    norm_word, W, H, FPS, SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1)
+                    norm_word, W, H, FPS, SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1, BUTTONS_Y)
 
 FACE_OK = 0.98
 MAX_GAP = 0.40
@@ -166,11 +166,19 @@ def safe_check(layout):
             continue
         x0, y0, x1, y1 = c['box']
         name = f'{c.get("type", "card")} card at "{c.get("at")}" ({c["t0"]} s)'
-        if y0 < SAFE_Y0 or y1 > SAFE_Y1 or x0 < SAFE_X0 - 60 or x1 > SAFE_X1 + 60:
+        right = W - 24 if y1 <= BUTTONS_Y else SAFE_X1 + 60          # above the app buttons a card may reach the edge
+        if y0 < SAFE_Y0 or y1 > SAFE_Y1 or x0 < 24 or x1 > right:
             bad.append(f'{name} is outside the safe zone (box {c["box"]})')
         if c.get('on_face'):
             bad.append(f'{name} sits on the face')
-    return res('text-safe', not bad, 'all text and side cards inside y 384-1248, clear of the buttons, off the face' if not bad else '; '.join(bad[:5]))
+    e = (layout.get('fx') or {}).get('end')
+    if e and e.get('box'):
+        x0, y0, x1, y1 = e['box']
+        if y0 < SAFE_Y0 or y1 > SAFE_Y1 or x0 < SAFE_X0 - 60 or x1 > SAFE_X1 + 60:
+            bad.append(f'end card at {e["t0"]} s is outside the safe zone (box {e["box"]})')
+        if e.get('on_face'):
+            bad.append(f'end card at {e["t0"]} s sits on the face')
+    return res('text-safe', not bad, 'all text, side cards and the end card inside y 384-1248, clear of the buttons, off the face' if not bad else '; '.join(bad[:5]))
 
 
 def loudness(path):

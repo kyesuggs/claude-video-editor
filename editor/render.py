@@ -342,15 +342,18 @@ def render(proj, name='edit', preview=False):
 
     # side cards: place each beside the face it shares the screen with
     cards = []
+    side = 'L'
     for c in ev['cards']:
         if c.get('type') == 'clip' and c.get('full'):
             c['box'] = [0, 0, W, H]; cards.append(c); continue
         fs = [f for f in (face_at(c['t0'] + 0.05), face_at((c['t0'] + c['t1']) / 2), face_at(max(c['t0'], c['t1'] - 0.05))) if f]
         face = [min(f[0] for f in fs), min(f[1] for f in fs), max(f[2] for f in fs), max(f[3] for f in fs)] if fs else None
-        box = FX.place(face, wide=c.get('type') == 'clip')
-        if box is None:
+        got = FX.place(face, wide=c.get('type') == 'clip', prefer=c.get('side') or side)
+        if got is None:
             fx_bad.append(f'{c.get("type")} card at "{c.get("at")}" (no room beside the face at {c["t0"]:.1f} s)'); continue
-        c['box'] = box
+        box, used = got
+        side = 'R' if used == 'L' else 'L'                                  # the next card goes on the other side
+        c['box'] = box; c['side'] = used
         c['on_face'] = bool(face and box[0] < face[2] and box[2] > face[0] and box[1] < face[3] and box[3] > face[1])
         cards.append(c)
     for c in cards:
@@ -361,6 +364,12 @@ def render(proj, name='edit', preview=False):
             if not c['_src']:
                 fx_bad.append(f'clip "{f}" not found'); c['_dead'] = True
     cards = [c for c in cards if not c.get('_dead')]
+
+    # end card: lower third, under the chin of whoever is on screen while it shows
+    if endc:
+        fs = [f for f in (face_at(endc['t0'] + 0.05), face_at((endc['t0'] + endc['t1']) / 2), face_at(max(endc['t0'], endc['t1'] - 0.1))) if f]
+        face = [min(f[0] for f in fs), min(f[1] for f in fs), max(f[2] for f in fs), max(f[3] for f in fs)] if fs else None
+        endc['box'], endc['_k'], endc['on_face'] = FX.place_end(endc, face)
 
     # hook card
     card = None
@@ -460,10 +469,22 @@ def render(proj, name='edit', preview=False):
                 if cd.get('full'):
                     cf = clip_frame(cd, t)
                     if cf is not None:
-                        ih, iw = cf.shape[:2]; sc = max(W / iw, H / ih)
-                        big = cv2.resize(cf, (int(iw * sc + 1), int(ih * sc + 1)))
-                        yy0 = (big.shape[0] - H) // 2; xx0 = (big.shape[1] - W) // 2
-                        fr = np.ascontiguousarray(big[yy0:yy0 + H, xx0:xx0 + W])
+                        ih, iw = cf.shape[:2]
+                        if iw / ih > 0.75:                   # a wide clip (a screen recording): whole width readable,
+                            sm = cv2.resize(cf, (max(2, iw // 8), max(2, ih // 8)))  # over a dark blur of itself
+                            sc = max(W / sm.shape[1], H / sm.shape[0])
+                            bg = cv2.resize(cv2.GaussianBlur(sm, (0, 0), 3), (int(sm.shape[1] * sc + 1), int(sm.shape[0] * sc + 1)))
+                            yy0 = (bg.shape[0] - H) // 2; xx0 = (bg.shape[1] - W) // 2
+                            out_ = (bg[yy0:yy0 + H, xx0:xx0 + W] * 0.45).astype(np.uint8)
+                            fh_ = int(ih * W / iw) // 2 * 2
+                            top = int(H * 0.42 - fh_ / 2)
+                            out_[top:top + fh_] = cv2.resize(cf, (W, fh_), interpolation=cv2.INTER_AREA)
+                            fr = np.ascontiguousarray(out_)
+                        else:                                # a tall clip fills the frame
+                            sc = max(W / iw, H / ih)
+                            big = cv2.resize(cf, (int(iw * sc + 1), int(ih * sc + 1)))
+                            yy0 = (big.shape[0] - H) // 2; xx0 = (big.shape[1] - W) // 2
+                            fr = np.ascontiguousarray(big[yy0:yy0 + H, xx0:xx0 + W])
                     continue
                 sc_, al_ = FX.card_alpha_scale(cd, t)
                 if al_ <= 0:
@@ -479,9 +500,12 @@ def render(proj, name='edit', preview=False):
                 paste(fr, rgb, al * al_, px, py)
             ea = FX.end_alpha(endc, t)
             if ea > 0:
-                endfr = FX.draw_end(endc, t)
-                fr = endfr if ea >= 1 else (fr * (1 - ea) + endfr * ea).astype(np.uint8)
+                rgb, al = split_patch(FX.draw_end(endc, t, endc['_k']))
+                rise = int(30 * (1 - FX.ease((t - endc['t0']) / 0.3)))
+                paste(fr, rgb, al * ea, endc['box'][0], endc['box'][1] + rise)
             for cp in caps:
+                if endc and endc['t0'] <= t < endc['t1']:
+                    break                                                    # the end card carries the words now
                 if cp['t0'] <= t < cp['t1']:
                     rgb, al = cp['_p']
                     if cp['_pp']:
@@ -542,9 +566,9 @@ def render(proj, name='edit', preview=False):
                             for it, fo, lv in zip(items, faces, levels)],
                   captions=[strip(c) for c in caps], card=strip(card) if card else None, sound=sound,
                   holds=edl.get('holds', []), caption_style=style,
-                  fx=dict(cards=[strip(c) for c in cards], end=endc, punch=ev['punch'], pop=ev['pop'], look=look, snap=snap,
+                  fx=dict(cards=[strip(c) for c in cards], end=strip(endc) if endc else None, punch=ev['punch'], pop=ev['pop'], look=look, snap=snap,
                           not_placed=fx_bad),
-                  fullscreen=[[c['t0'], c['t1']] for c in cards if c.get('full')] + ([[endc['t0'], endc['t1']]] if endc else []))
+                  fullscreen=[[c['t0'], c['t1']] for c in cards if c.get('full')])
     save_json(os.path.join(proj, 'out', name + '.layout.json'), layout)
     print(f'{out}: {dur:.2f} s, {len(items)} phrases, {len(items) - 1} cuts, {len(caps)} captions, '
           f'hook card {"yes" if card else "NO (set hook_text in work/edl.json)"}, {len(cards)} side cards, '

@@ -7,7 +7,8 @@ Claude writes work/fx.json for each video from what is SAID (never invent a numb
   "look":  {"match": true, "lift": true, "warm": 0.0},          colour match between takes + brighter face (default on)
   "snap":  true,                                                every cut lands with a quick zoom settle (default on)
   "punch": [{"at": "viral"}],                                   zoom bump on an emphasis word
-  "pop":   [{"at": "like this", "nth": 3}],                     flash + ring + zoom snap (once or twice a video, the hook)
+  "pop":   [{"at": "like this", "nth": 3, "style": "glitch"}],  zoom snap + "glitch" (colour split, torn bands; use it on
+                                                                the hook beat) or "ring" (flash + ring); once or twice a video
   "cards": [                                                    side cards, each tied to the words that say it
     {"type": "stat",  "at": "five weeks", "big": "5 weeks", "label": "building it"},
     {"type": "gauge", "at": "rates every", "pct": 82, "label": "chance to go viral"},
@@ -15,18 +16,22 @@ Claude writes work/fx.json for each video from what is SAID (never invent a numb
     {"type": "list",  "at": "it learns", "title": "It learns", "items": ["hook", "view rate", "comments"]},
     {"type": "doc",   "at": "script maker", "title": "Script"},
     {"type": "icon",  "at": "videos", "icon": "play", "label": "every video"},
-    {"type": "clip",  "at": "my screen", "file": "broll/screen.mp4", "full": false}
+    {"type": "clip",  "at": "my screen", "file": "broll/screen.mp4", "in": 0.0, "full": false}
+                                                                b-roll from the project's broll/ folder: a framed panel
+                                                                beside the face, or "full": true for a full-screen insert
   ],
   "end":   {"keyword": "EDITOR", "at": "comment", "title": "Comment", "line": "and I'll send it to you"}
+                                                                lower-third card under the chin; the face stays visible
 }
 
 "at" is the word or words where the thing appears (matched against the heard words, "nth" picks the 2nd/3rd time).
 A card stays until "until" (a later word), or "hold" seconds (default 2.6), and always leaves before the next one.
+Cards alternate sides (left, right, left...) unless one sets "side": "L" or "R".
 Icons: play phone chart calendar browser clock check chat money idea user mail."""
 import math, os, re
 import numpy as np
 from PIL import Image, ImageDraw
-from common import font, norm_word, read_frames, W, H, FPS, SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1
+from common import font, norm_word, read_frames, W, H, FPS, SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1, BUTTONS_Y
 
 BG = (20, 20, 24)
 GREY = (150, 152, 162)
@@ -109,31 +114,44 @@ def resolve(fx, words, dur):
 
 
 # ---------------- placing a side card ----------------
-def place(face, wide=False):
-    """Card box beside the face, on the side with more room (the right side loses the app buttons). None = no room.
-    First try: beside the cheeks, clear of the hair. If the head fills too much width: lower, beside the chin, over the shoulder."""
-    cw = 320
+
+
+def place(face, wide=False, prefer=None, cw=360, min_w=230):
+    """(box, side) for a card beside the face, or None if there is no room.
+    prefer 'L' or 'R' alternates the side; the other side is tried next. First at cheek height, clear of the hair;
+    if the head fills too much width, lower, beside the chin over the shoulder; last, a smaller card.
+    Above BUTTONS_Y a right-side card may reach the frame edge (the app buttons sit lower)."""
+    want = 470 if wide else cw
+    ratio = 0.78 if wide else 1.2
     if face is None:
-        x0 = SAFE_X0 + 10; y0 = SAFE_Y0 + 140
-        return [x0, y0, x0 + cw, y0 + int(cw * 1.2)]
+        side = prefer or 'L'
+        w = want; h = int(w * ratio); y0 = SAFE_Y0 + 140
+        x0 = 24 if side == 'L' else W - 24 - w
+        return [x0, y0, x0 + w, y0 + h], side
     fx0, fy0, fx1, fy1 = face
-    fh = fy1 - fy0
-    hair = 0.16 * (fx1 - fx0)                # the face finder's box stops at the cheeks: keep cards off the hair too
-    for pad, top in ((hair, fy0 + 0.05 * fh), (0.04 * (fx1 - fx0), fy1 - 0.05 * fh)):
-        a, b = fx0 - pad, fx1 + pad
-        left = a - SAFE_X0 - 18
-        right = SAFE_X1 + 60 - b - 18        # the card may reach a little under the buttons' edge, like the big apps' own cards
-        room, side = (left, 'L') if left >= right else (right, 'R')
-        if wide:
-            room = max(room, 420)
-        w = int(min(cw if not wide else 460, room))
-        if w < 190:
-            continue
-        h = int(w * (0.78 if wide else 1.2))
-        y0 = int(max(SAFE_Y0 + 20, top))
-        y0 = min(y0, SAFE_Y1 - h - 140)
-        x0 = SAFE_X0 + 4 if side == 'L' else int(b + 18)
-        return [x0, y0, x0 + w, y0 + h]
+    fw, fh = fx1 - fx0, fy1 - fy0
+    order = [prefer, 'R' if prefer == 'L' else 'L'] if prefer else ['L', 'R']
+    for lo in (min_w, 190):
+        for pad, top in ((0.10 * fw, fy0 + 0.05 * fh), (0.02 * fw, fy1 - 0.05 * fh)):
+            for side in order:
+                if side == 'L':
+                    x1 = int(fx0 - pad - 14); room = x1 - 24
+                else:
+                    x0 = int(fx1 + pad + 14)
+                w = want
+                for _ in range(2):                                   # the right edge depends on how low the card sits
+                    h = int(w * ratio)
+                    y0 = int(min(max(SAFE_Y0 + 20, top), SAFE_Y1 - h - 140))
+                    if side == 'R':
+                        room = (W - 24 if y0 + h <= BUTTONS_Y else SAFE_X1 + 60) - x0
+                    w = int(min(want, room))
+                if w < lo:
+                    continue
+                h = int(w * ratio)
+                y0 = int(min(max(SAFE_Y0 + 20, top), SAFE_Y1 - h - 140))
+                if side == 'L':
+                    return [x1 - w, y0, x1, y0 + h], side
+                return [x0, y0, x0 + w, y0 + h], side
     return None
 
 
@@ -325,28 +343,47 @@ def card_alpha_scale(c, t):
     return 1.0, 1.0
 
 
-def draw_end(e, t, w=W, h=H):
-    """Full-frame end card: 'Comment' + the keyword typing into a box + one line. RGB array."""
-    im = Image.new('RGB', (w, h), (12, 12, 16))
+def end_size(e, k=1.0):
+    return int(860 * k), int((236 if e.get('line') else 168) * k)
+
+
+def place_end(e, face):
+    """(box, scale, on_face): the end card sits in the lower third, under the chin, so the face stays visible.
+    It shrinks to fit between the chin and the bottom of the safe zone; centred across the frame."""
+    for k in (1.0, 0.9, 0.8, 0.7):
+        w, h = end_size(e, k)
+        y1 = SAFE_Y1; y0 = y1 - h
+        if face is None or y0 >= face[3] + 12:
+            break
+    x0 = (SAFE_X0 + SAFE_X1 + 60 - w) // 2
+    on = bool(face and y0 < face[3] and x0 < face[2] and x0 + w > face[0])
+    return [x0, y0, x0 + w, y1], k, on
+
+
+def draw_end(e, t, k=1.0):
+    """Lower-third end card: 'Comment' + the keyword typing into a white box, and one line under it. RGBA patch."""
+    w, h = end_size(e, k)
+    im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    cw, ch = 700, 470
-    x0, y0 = (w - cw) // 2, 470
-    rise = int(40 * (1 - ease((t - e['t0']) / 0.3)))
-    y0 += rise
-    d.rounded_rectangle([x0, y0, x0 + cw, y0 + ch], radius=60, fill=(26, 27, 34), outline=(255, 255, 255, 30), width=2)
-    f = font(76); d.text((x0 + 70, y0 + 60), e.get('title', 'Comment'), font=f, fill=WHITE)
+    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=int(44 * k), fill=BG + (238,), outline=(255, 255, 255, 34), width=2)
+    pad = int(34 * k)
+    f = font(int(64 * k)); title = e.get('title', 'Comment')
+    bh = int(100 * k); by0 = pad
+    d.text((pad, by0 + (bh - int(64 * k)) // 2 - int(6 * k)), title, font=f, fill=WHITE)
+    bx0 = pad + int(d.textlength(title, font=f)) + int(26 * k); bx1 = w - pad
+    d.rounded_rectangle([bx0, by0, bx1, by0 + bh], radius=int(26 * k), fill=WHITE)
     kw = str(e['keyword']).upper()
     shown = kw[:int(max(0, (t - e['type_at'])) / 0.07)] if t >= e['type_at'] else ''
-    by0 = y0 + 175
-    d.rounded_rectangle([x0 + 70, by0, x0 + cw - 70, by0 + 120], radius=30, fill=WHITE)
-    f2 = _fit(d, kw, 76, cw - 200)
-    d.text((x0 + 105, by0 + 18), shown, font=f2, fill=(30, 170, 80))
+    f2 = _fit(d, kw, int(68 * k), bx1 - bx0 - int(60 * k))
+    tx = bx0 + int(28 * k)
+    d.text((tx, by0 + int(12 * k)), shown, font=f2, fill=(30, 170, 80))
     if int(t * 2.5) % 2 == 0 or len(shown) < len(kw):   # the typing cursor
-        cx = x0 + 105 + d.textlength(shown, font=f2) + 6
-        d.rectangle([cx, by0 + 26, cx + 5, by0 + 96], fill=(30, 170, 80))
+        cx = tx + d.textlength(shown, font=f2) + 6
+        d.rectangle([cx, by0 + int(20 * k), cx + max(3, int(5 * k)), by0 + bh - int(20 * k)], fill=(30, 170, 80))
     if e.get('line'):
-        f3 = _fit(d, e['line'], 40, cw - 140, False); d.text((x0 + 70, by0 + 160), e['line'], font=f3, fill=(200, 202, 210))
-    return np.asarray(im).copy()
+        f3 = _fit(d, e['line'], int(40 * k), w - 2 * pad, False)
+        d.text((pad, by0 + bh + int(18 * k)), e['line'], font=f3, fill=(214, 216, 224))
+    return im
 
 
 def end_alpha(e, t):
@@ -386,9 +423,28 @@ def apply_zoom(fr, z, cx, cy):
 
 
 def pop_overlay(fr, t, ev, centre):
-    """The pop: a brief brightness flash and a ring growing out from the face."""
+    """The pop. style "ring" (default): a brief brightness flash and a ring growing out from the face.
+    style "glitch": 0.35 s of colour split (red one way, blue the other), torn horizontal bands and a magenta/cyan
+    tint that flickers frame to frame, settling to clean. Good on the hook beat."""
     import cv2
     for p in ev['pop']:
+        if p.get('style') == 'glitch':
+            x = (t - p['t']) / 0.35
+            if not 0 <= x < 1:
+                continue
+            amt = 1 - ease(x)
+            dx = int(34 * amt) + 2
+            fr[..., 0] = np.roll(fr[..., 0], dx, axis=1)
+            fr[..., 2] = np.roll(fr[..., 2], -dx, axis=1)
+            fi = int(round(t * FPS))
+            rng = np.random.default_rng(fi * 7919 + 13)
+            for _ in range(int(7 * amt) + 1):
+                y0 = int(rng.integers(0, H - 40)); y1 = min(H, y0 + int(rng.integers(18, 110)))
+                fr[y0:y1] = np.roll(fr[y0:y1], int(rng.integers(-70, 71) * amt), axis=1)
+            tint = np.array((255, 40, 190) if fi % 2 else (40, 230, 255), np.float32)
+            a = 0.22 * amt
+            fr[:] = np.clip(fr.astype(np.float32) * (1 - a) + tint * a, 0, 255).astype(np.uint8)
+            continue
         x = (t - p['t']) / 0.4
         if 0 <= x < 1:
             if x < 0.35:

@@ -13,6 +13,7 @@ VIDEO_EXT = ('.mp4', '.mov', '.mkv', '.m4v', '.webm', '.avi')
 
 # Safe zone for Reels / TikTok / Shorts on a 1080x1920 frame: app buttons and the caption block cover the rest.
 SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1 = 60, 920, 384, 1248
+BUTTONS_Y = 980    # the app buttons run down the right edge below this; above it a side card may reach the frame edge
 
 
 def ffmpeg_exe():

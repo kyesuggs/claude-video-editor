@@ -12,7 +12,7 @@ Claude reads `CLAUDE.md` (the editing rules), sets up the tools (`SETUP.md`), as
 - `CLAUDE.md`: every editing rule and the reason for it.
 - `editor/`: the tools. `edit.py` runs them: `new`, `plan`, `render`, `check`, `doctor`.
 - `brain/`: your profile, hook bank, ideas, lessons and scoreboard. It starts almost empty and fills up as you post.
-- `projects/`: one folder per video (`raw/` in, `out/` finished).
+- `projects/`: one folder per video (`raw/` in, optional `broll/` for your own screen recordings or clips, `out/` finished).
 - `POSTING.md`: scheduling through Zernio, only after your yes.
 
 ## Honest limits
