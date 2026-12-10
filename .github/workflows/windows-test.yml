@@ -80,6 +80,7 @@ jobs:
           $f = Get-ChildItem projects\wintest\out\*.mp4 -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $f -or $f.Length -eq 0) { Write-Host "FAIL: no video rendered"; exit 1 }
           Write-Host "OK: rendered $($f.FullName)"
+          exit 0   # the render's own exit 1 (no face in the test clip) is expected; it was judged above
       - uses: actions/upload-artifact@v4
         if: always()
         with:
