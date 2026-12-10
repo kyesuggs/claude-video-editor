@@ -1,0 +1,88 @@
+# Runs the whole setup and one test edit on GitHub's free Windows machines.
+# Manual: Actions tab > "Windows test" > Run workflow. Also runs when the editor or setup changes.
+#   preinstalled: the runner's own Python (like a PC that already has Python)
+#   fresh:        PATH cut down to what a new PC has (no Python, no py launcher, no uv), so setup.ps1 must stop and ask
+#                 for -InstallUv; then setup.ps1 -InstallUv must install uv by itself and finish
+name: Windows test
+on:
+  workflow_dispatch:
+  push:
+    paths: ['setup.ps1', 'requirements.txt', 'editor/**', '.github/workflows/windows-test.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [preinstalled, fresh]
+    runs-on: windows-latest
+    name: windows-latest (${{ matrix.route }})
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: What this PC has
+        run: |
+          $PSVersionTable.PSVersion
+          Get-Command python, py, uv -ErrorAction SilentlyContinue | Format-Table Name, Source
+      - name: Setup (preinstalled route, same command Claude runs)
+        if: matrix.route == 'preinstalled'
+        run: |
+          powershell -ExecutionPolicy Bypass -File setup.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Setup (fresh route; must stop, then install uv itself)
+        if: matrix.route == 'fresh'
+        run: |
+          $ErrorActionPreference = "Continue"   # PowerShell 5.1 turns redirected stderr into errors; judge by exit codes
+          $sys = "$env:SystemRoot\System32"
+          $env:Path = "$sys;$sys\Wbem;$sys\WindowsPowerShell\v1.0"
+          $env:UV_INSTALL_DIR = "$env:RUNNER_TEMP\fresh-uv"
+          foreach ($c in "python", "py", "uv") { if (Get-Command $c -ErrorAction SilentlyContinue) { Write-Host "FAIL: fresh PATH still has $c"; exit 1 } }
+          powershell -ExecutionPolicy Bypass -File setup.ps1 *> "$env:RUNNER_TEMP\setup1.log"; $rc = $LASTEXITCODE
+          Get-Content "$env:RUNNER_TEMP\setup1.log"
+          if ($rc -eq 0 -or -not (Select-String -Quiet -Path "$env:RUNNER_TEMP\setup1.log" -Pattern "-InstallUv")) { Write-Host "FAIL: expected setup to stop and ask for -InstallUv"; exit 1 }
+          powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallUv
+          if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: setup.ps1 -InstallUv exit $LASTEXITCODE"; exit 1 }
+          if (-not (Test-Path "$env:UV_INSTALL_DIR\uv.exe")) { Write-Host "FAIL: uv was not installed by setup.ps1"; exit 1 }
+          Write-Host "OK: setup installed uv by itself and finished"
+      - name: Doctor
+        run: |
+          .venv\Scripts\python.exe editor\edit.py doctor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Make a test clip (Windows voice + test picture; no real person)
+        run: |
+          .venv\Scripts\python.exe editor\edit.py new wintest
+          $wav = "$env:RUNNER_TEMP\voice.wav"
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile($wav)
+          $s.Speak("Here is my setup. Number one, it cuts the bad takes. Number two, it keeps your face framed. Comment editor and I will send it to you.")
+          $s.Dispose()
+          $ff = (.venv\Scripts\python.exe -c "import sys; sys.path.insert(0,'editor'); import common; print(common.FFMPEG)").Trim()
+          Write-Host "ffmpeg used: $ff"
+          & $ff -y -f lavfi -i testsrc2=size=1080x1920:rate=30 -i $wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac projects\wintest\raw\take1.mp4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Plan (speech model, face pass, cut plan)
+        run: |
+          .venv\Scripts\python.exe editor\edit.py plan wintest --keep-all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Render + checks
+        run: |
+          $ErrorActionPreference = "Continue"
+          .venv\Scripts\python.exe editor\edit.py render wintest *> "$env:RUNNER_TEMP\render.log"; $rc = $LASTEXITCODE
+          Get-Content "$env:RUNNER_TEMP\render.log"
+          Write-Host "render+checks exit code: $rc (0 pass; 1 a check failed, expected: the test clip has no face; 2 could not judge)"
+          if (Select-String -Quiet -Path "$env:RUNNER_TEMP\render.log" -Pattern "Traceback") { Write-Host "FAIL: the editor crashed"; exit 1 }
+          if ($rc -gt 1) { Write-Host "FAIL: exit $rc"; exit 1 }
+          $f = Get-ChildItem projects\wintest\out\*.mp4 -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $f -or $f.Length -eq 0) { Write-Host "FAIL: no video rendered"; exit 1 }
+          Write-Host "OK: rendered $($f.FullName)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wintest-${{ matrix.route }}
+          path: projects/wintest/out
+          if-no-files-found: ignore

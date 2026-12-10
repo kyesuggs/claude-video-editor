@@ -15,7 +15,7 @@ After their yes, run one command from this folder:
 
 It ends with `== ready`. If it does not:
 
-- "No Python 3.10-3.13 and no uv found": ask their yes to install uv (one user-level program, https://docs.astral.sh/uv/). Mac/Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`. Windows: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`. Then run setup again.
+- "No Python 3.10-3.13 and no uv found": ask their yes to install uv (one user-level program, https://docs.astral.sh/uv/). Windows: after the yes, run `powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallUv`; it installs uv and finishes setup in one go. Mac/Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`, then run setup again.
 - A package fails to install: show them the error line and stop. Do not try other installers without asking.
 - `note HDR phone clips`: the editor still works; ask them to film with HDR off.
 
